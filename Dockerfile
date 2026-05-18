@@ -23,5 +23,7 @@ RUN pip install --no-cache-dir runpod websockets
 # Copy application files
 COPY handler.py /
 COPY browser_shell.htm /
+COPY ["Local State", "/headless_chrome_data/"]
+COPY ["OptGuideOnDeviceModel", "/headless_chrome_data/OptGuideOnDeviceModel"]
 
 CMD ["python3", "-u", "handler.py"]

@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Prompt Compat Tester</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: monospace; background: #111; color: #ccc; padding: 16px; font-size: 13px; }
+.row { display: flex; gap: 12px; margin-bottom: 12px; }
+label { color: #888; display: block; margin-bottom: 4px; }
+input, textarea {
+  width: 100%; padding: 6px 8px; background: #1e1e1e; border: 1px solid #333;
+  color: #ccc; border-radius: 4px; font-family: monospace; font-size: 13px;
+}
+textarea { resize: vertical; }
+button {
+  padding: 8px 20px; background: #2a5; border: none; color: #fff;
+  border-radius: 4px; cursor: pointer; font-size: 13px; font-family: monospace;
+}
+button:disabled { background: #444; cursor: default; }
+button.secondary { background: #335; padding: 6px 14px; }
+button.danger { background: #522; padding: 6px 14px; }
+.turn-block {
+  border: 1px solid #2a3a4a; border-radius: 6px; padding: 12px; margin-bottom: 12px;
+  background: #161c24;
+}
+.turn-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.turn-label { color: #5af; font-weight: bold; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+.field { margin-bottom: 10px; }
+.field:last-child { margin-bottom: 0; }
+.model-response-field { border-left: 2px solid #484; padding-left: 10px; margin-bottom: 10px; }
+.model-response-field label { color: #5a8; }
+.actions { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+hr { border: none; border-top: 1px solid #222; margin-bottom: 12px; }
+.label-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.label-row label { margin-bottom: 0; }
+.field-error { color: #f66; font-size: 11px; margin-top: 4px; display: none; }
+textarea.invalid { border-color: #a33; }
+.panels-row { display: flex; gap: 16px; margin-top: 4px; }
+.panel { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.panel-header {
+  color: #8af; font-weight: bold; font-size: 12px; text-transform: uppercase;
+  letter-spacing: 0.05em; padding-bottom: 6px; border-bottom: 1px solid #222;
+}
+.panel-status { color: #fa8; min-height: 18px; }
+.panel-output {
+  background: #1e1e1e; border: 1px solid #333; border-radius: 4px;
+  padding: 12px; min-height: 220px; max-height: 55vh;
+  overflow-y: auto; word-break: break-word; color: #fc6; line-height: 1.6;
+}
+.panel-output p { margin-bottom: 8px; }
+.panel-output p:last-child { margin-bottom: 0; }
+.panel-output h1,.panel-output h2,.panel-output h3,.panel-output h4 { color: #8af; margin: 10px 0 6px; }
+.panel-output pre { background: #141414; border: 1px solid #2a2a2a; border-radius: 4px; padding: 10px; overflow-x: auto; margin-bottom: 8px; white-space: pre; }
+.panel-output pre code { color: #cfc; background: none; padding: 0; }
+.panel-output :not(pre) > code { background: #2a2a2a; padding: 1px 5px; border-radius: 3px; color: #adf; font-size: 12px; }
+.panel-output ul,.panel-output ol { padding-left: 20px; margin-bottom: 8px; }
+.panel-output li { margin-bottom: 2px; }
+.panel-output strong { color: #ffd; }
+.panel-output em { color: #cde; }
+.panel-output blockquote { border-left: 3px solid #444; padding-left: 10px; color: #999; margin-bottom: 8px; }
+.panel-output table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+.panel-output th,.panel-output td { border: 1px solid #333; padding: 4px 8px; text-align: left; }
+.panel-output th { background: #222; color: #8af; }
+.panel-output hr { border-top: 1px solid #333; margin: 8px 0; }
+.modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+  z-index: 100; align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: #1e1e1e; border: 1px solid #444; border-radius: 8px;
+  padding: 24px; width: 420px; max-width: 90vw;
+}
+.modal h2 { color: #8af; font-size: 14px; margin-bottom: 16px; }
+.modal p { color: #888; font-size: 12px; margin-bottom: 12px; line-height: 1.5; }
+.modal input { margin-bottom: 16px; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+button { height: 32px; }
+button.icon-btn {
+  background: #1e1e1e; border: 1px solid #444; color: #888;
+  padding: 0 10px; font-size: 13px;
+}
+button.icon-btn:hover { border-color: #666; color: #ccc; }
+.page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+<!-- Logo -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 555 56" height="56">
+  <defs>
+    <linearGradient id="pg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6af" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#9cf" stop-opacity="0.32"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="1.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- PROMPT COMP -->
+  <text x="2" y="40" font-family="monospace" font-size="28" fill="#8af" letter-spacing="2">PROMPT COMP</text>
+
+  <!-- Single white input beam -->
+  <line x1="191" y1="28" x2="213" y2="28" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.9" filter="url(#glow)"/>
+
+  <!-- Prism "A": apex(225,6) bl(201,50) br(249,50) -->
+  <polygon points="225,6 249,50 201,50" fill="url(#pg)" stroke="#8af" stroke-width="1.4"/>
+  <!-- crossbar -->
+  <line x1="209" y1="39" x2="241" y2="39" stroke="#8af" stroke-width="1.4"/>
+
+  <!-- Rainbow beams exiting right face of prism -->
+  <line x1="229" y1="16" x2="315" y2="3"  stroke="#f55" stroke-width="1.7" stroke-linecap="round" filter="url(#glow)" opacity="0.92"/>
+  <line x1="232" y1="22" x2="315" y2="13" stroke="#f93" stroke-width="1.7" stroke-linecap="round" filter="url(#glow)" opacity="0.92"/>
+  <line x1="236" y1="29" x2="315" y2="24" stroke="#ee1" stroke-width="1.7" stroke-linecap="round" filter="url(#glow)" opacity="0.92"/>
+  <line x1="240" y1="36" x2="315" y2="35" stroke="#4d4" stroke-width="1.7" stroke-linecap="round" filter="url(#glow)" opacity="0.92"/>
+  <line x1="243" y1="42" x2="315" y2="45" stroke="#4bf" stroke-width="1.7" stroke-linecap="round" filter="url(#glow)" opacity="0.92"/>
+  <line x1="247" y1="48" x2="315" y2="54" stroke="#b5f" stroke-width="1.7" stroke-linecap="round" filter="url(#glow)" opacity="0.92"/>
+
+  <!-- T TESTER -->
+  <text x="323" y="40" font-family="monospace" font-size="28" fill="#8af" letter-spacing="2">T TESTER</text>
+</svg>
+<button id="apiKeyBtn" class="icon-btn" onclick="openApiKeyModal(true)" title="RunPod API key settings">⚙ API Key</button>
+</div>
+
+<div class="field" style="margin-bottom:12px">
+  <div class="label-row">
+    <label>System Prompt</label>
+    <button class="danger" style="padding:2px 10px;font-size:11px" onclick="document.getElementById('system_prompt').value=''">Clear</button>
+  </div>
+  <textarea id="system_prompt" rows="3">You provide structured data about countries.</textarea>
+</div>
+
+<hr>
+
+<div id="turns-container"></div>
+
+<div class="actions">
+  <button class="secondary" onclick="addTurn()">+ Add Turn</button>
+  <button id="btn" onclick="run()">Run Both</button>
+</div>
+
+<div class="modal-overlay" id="apiKeyModal" onclick="if(event.target===this&&document.getElementById('apiKeyCancelBtn').style.display!=='none')closeApiKeyModal()">
+  <div class="modal">
+    <h2>RunPod API Key</h2>
+    <p>Your key is stored only in your browser's localStorage and never sent anywhere except RunPod.</p>
+    <label>API Key</label>
+    <input type="password" id="apiKeyInput" placeholder="rpa_…" autocomplete="off" onkeydown="if(event.key==='Enter')saveApiKey()">
+    <div class="modal-actions">
+      <button class="secondary" id="apiKeyCancelBtn" onclick="closeApiKeyModal()">Cancel</button>
+      <button onclick="saveApiKey()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="panels-row">
+  <div class="panel">
+    <div class="panel-header">Chrome</div>
+    <p class="panel-status" id="status1"></p>
+    <div class="panel-output" id="output1"></div>
+  </div>
+  <div class="panel">
+    <div class="panel-header">Phi 4 mini instruct</div>
+    <p class="panel-status" id="status2"></p>
+    <div class="panel-output" id="output2"></div>
+  </div>
+</div>
+
+<script>
+const URL1   = "https://api.runpod.ai/v2/8ggrsen7h05zrh/run";
+const URL2   = "https://api.runpod.ai/v2/ahafvbtjtt7ls4/run";
+const MODEL2 = "phi4-mini";
+
+const LS_KEY = "runpod_api_key";
+let _pendingRun = false;
+
+function getApiKey() { return localStorage.getItem(LS_KEY); }
+
+function openApiKeyModal(fromSettings = false) {
+  const existing = getApiKey();
+  document.getElementById("apiKeyInput").value = existing || "";
+  document.getElementById("apiKeyCancelBtn").style.display = fromSettings ? "" : (existing ? "" : "none");
+  document.getElementById("apiKeyModal").classList.add("open");
+  document.getElementById("apiKeyInput").focus();
+}
+
+function closeApiKeyModal() {
+  document.getElementById("apiKeyModal").classList.remove("open");
+}
+
+function saveApiKey() {
+  const val = document.getElementById("apiKeyInput").value.trim();
+  if (!val) return;
+  localStorage.setItem(LS_KEY, val);
+  closeApiKeyModal();
+  if (_pendingRun) { _pendingRun = false; _run(); }
+}
+
+const btn = document.getElementById("btn");
+const container = document.getElementById("turns-container");
+let turnCount = 0;
+let rawText1 = "", rawText2 = "";
+
+function setStatus1(msg) { document.getElementById("status1").textContent = msg; }
+function setStatus2(msg) { document.getElementById("status2").textContent = msg; }
+
+function append1(text) {
+  const el = document.getElementById("output1");
+  rawText1 += text;
+  el.innerHTML = marked.parse(rawText1);
+  el.scrollTop = el.scrollHeight;
+}
+function append2(text) {
+  const el = document.getElementById("output2");
+  rawText2 += text;
+  el.innerHTML = marked.parse(rawText2);
+  el.scrollTop = el.scrollHeight;
+}
+
+function addTurn() {
+  turnCount++;
+  const idx = turnCount;
+  const div = document.createElement("div");
+  div.className = "turn-block";
+  div.dataset.turn = idx;
+
+  const modelResponseField = idx > 1 ? `
+    <div class="model-response-field field">
+      <label>Model Response (Turn ${idx - 1})</label>
+      <textarea class="turn-model-response" rows="3" placeholder="Paste the model's response to turn ${idx - 1}…"></textarea>
+    </div>` : "";
+
+  div.innerHTML = `
+    <div class="turn-header">
+      <span class="turn-label">Turn ${idx}</span>
+      ${idx > 1 ? `<button class="danger" onclick="removeTurn(this)">Remove</button>` : ""}
+    </div>
+    ${modelResponseField}
+    <div class="field">
+      <label>User Prompt</label>
+      <textarea class="turn-prompt" rows="3" placeholder="User message…"></textarea>
+    </div>
+    <div class="field">
+      <label>Constraint <span style="color:#555">(JSON Schema object, optional)</span></label>
+      <textarea class="turn-constraint" rows="2" placeholder='{"type":"object","properties":{…}}' onblur="validateConstraint(this)"></textarea>
+      <div class="field-error">Must be a valid JSON Schema object.</div>
+    </div>
+  `;
+
+  container.appendChild(div);
+}
+
+function removeTurn(btn) {
+  btn.closest(".turn-block").remove();
+  const blocks = container.querySelectorAll(".turn-block");
+  turnCount = blocks.length;
+  blocks.forEach((b, i) => {
+    const n = i + 1;
+    b.dataset.turn = n;
+    b.querySelector(".turn-label").textContent = `Turn ${n}`;
+    const respField = b.querySelector(".model-response-field");
+    if (respField) {
+      respField.querySelector("label").textContent = `Model Response (Turn ${n - 1})`;
+      respField.querySelector("textarea").placeholder = `Paste the model's response to turn ${n - 1}…`;
+    }
+  });
+}
+
+function validateConstraint(ta) {
+  const val = ta.value.trim();
+  const errEl = ta.nextElementSibling;
+  if (!val) { ta.classList.remove("invalid"); errEl.style.display = "none"; return true; }
+  try {
+    const parsed = JSON.parse(val);
+    if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) throw new Error();
+    ta.classList.remove("invalid"); errEl.style.display = "none"; return true;
+  } catch {
+    ta.classList.add("invalid"); errEl.style.display = "block"; return false;
+  }
+}
+
+function buildLegacyInput() {
+  const system_prompt = document.getElementById("system_prompt").value.trim();
+  const blocks = container.querySelectorAll(".turn-block");
+  const turns = [];
+
+  blocks.forEach((block, i) => {
+    const prompt = block.querySelector(".turn-prompt").value.trim();
+    const constraintRaw = block.querySelector(".turn-constraint").value.trim();
+
+    if (i > 0) {
+      const respEl = block.querySelector(".turn-model-response");
+      const response = respEl ? respEl.value.trim() : "";
+      if (response) turns[i - 1].response = response;
+    }
+
+    turns.push({ prompt, constraint: constraintRaw || null });
+  });
+
+  return { system_prompt, turns };
+}
+
+function buildOpenAIInput() {
+  const system_prompt = document.getElementById("system_prompt").value.trim();
+  const blocks = container.querySelectorAll(".turn-block");
+  const messages = [];
+  let lastConstraint = null;
+
+  if (system_prompt) messages.push({ role: "system", content: system_prompt });
+
+  blocks.forEach((block, i) => {
+    if (i > 0) {
+      const respEl = block.querySelector(".turn-model-response");
+      const response = respEl ? respEl.value.trim() : "";
+      if (response) messages.push({ role: "assistant", content: response });
+    }
+
+    const prompt = block.querySelector(".turn-prompt").value.trim();
+    if (prompt) messages.push({ role: "user", content: prompt });
+
+    const constraintRaw = block.querySelector(".turn-constraint").value.trim();
+    if (constraintRaw) {
+      try { lastConstraint = JSON.parse(constraintRaw); } catch (e) {}
+    }
+  });
+
+  const openai_input = { model: MODEL2, messages, max_tokens: 500, stream: true };
+
+  if (lastConstraint) {
+    openai_input.response_format = {
+      type: "json_schema",
+      json_schema: { name: "response", schema: lastConstraint }
+    };
+  }
+
+  return { openai_route: "/v1/chat/completions", openai_input };
+}
+
+async function runEndpoint1(url, apiKey) {
+  const base = url.replace(/\/(run|runsync)$/, "");
+  setStatus1("Submitting job…");
+  let jobId;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+      body: JSON.stringify({ input: buildLegacyInput() }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.id) throw new Error(data.error || JSON.stringify(data));
+    jobId = data.id;
+  } catch (e) { setStatus1("Submit failed: " + e.message); return; }
+
+  setStatus1("Job " + jobId + " — streaming…");
+  const streamUrl = `${base}/stream/${jobId}`;
+
+  while (true) {
+    let res;
+    try {
+      res = await fetch(streamUrl, { headers: { "Authorization": "Bearer " + apiKey } });
+    } catch (e) { setStatus1("Stream error: " + e.message); break; }
+    if (!res.ok) { setStatus1("Stream error: HTTP " + res.status); break; }
+
+    const data = await res.json();
+    if (Array.isArray(data.stream)) {
+      for (const item of data.stream) {
+        if (item.output !== undefined) append1(item.output);
+      }
+    }
+    if (data.status === "COMPLETED" || data.status === "FAILED" || data.status === "CANCELLED") {
+      setStatus1("Done — " + data.status); break;
+    }
+    await new Promise(r => setTimeout(r, 300));
+  }
+}
+
+async function runEndpoint2(url, apiKey) {
+  const base = url.replace(/\/(run|runsync)$/, "");
+  setStatus2("Submitting job…");
+  let jobId;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+      body: JSON.stringify({ input: buildOpenAIInput() }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.id) throw new Error(data.error || JSON.stringify(data));
+    jobId = data.id;
+  } catch (e) { setStatus2("Submit failed: " + e.message); return; }
+
+  setStatus2("Job " + jobId + " — streaming…");
+  const streamUrl = `${base}/stream/${jobId}`;
+
+  while (true) {
+    let res;
+    try {
+      res = await fetch(streamUrl, { headers: { "Authorization": "Bearer " + apiKey } });
+    } catch (e) { setStatus2("Stream error: " + e.message); break; }
+    if (!res.ok) { setStatus2("Stream error: HTTP " + res.status); break; }
+
+    const data = await res.json();
+    if (Array.isArray(data.stream)) {
+      for (const item of data.stream) {
+        if (item.output === undefined) continue;
+        const line = item.output.trim();
+        if (line === "data: [DONE]") continue;
+        if (line.startsWith("data: ")) {
+          try {
+            const chunk = JSON.parse(line.slice(6));
+            const delta = chunk?.choices?.[0]?.delta?.content;
+            if (delta) append2(delta);
+          } catch { append2(line); }
+        }
+      }
+    }
+    if (data.status === "COMPLETED" || data.status === "FAILED" || data.status === "CANCELLED") {
+      setStatus2("Done — " + data.status); break;
+    }
+    await new Promise(r => setTimeout(r, 300));
+  }
+}
+
+function run() {
+  const constraintFields = container.querySelectorAll(".turn-constraint");
+  const allValid = [...constraintFields].every(ta => validateConstraint(ta));
+  if (!allValid) return;
+
+  if (!getApiKey()) {
+    _pendingRun = true;
+    openApiKeyModal(false);
+    return;
+  }
+  _run();
+}
+
+async function _run() {
+  const apiKey = getApiKey();
+  btn.disabled = true;
+  rawText1 = ""; rawText2 = "";
+  document.getElementById("output1").innerHTML = "";
+  document.getElementById("output2").innerHTML = "";
+
+  await Promise.all([
+    runEndpoint1(URL1, apiKey),
+    runEndpoint2(URL2, apiKey)
+  ]);
+
+  btn.disabled = false;
+}
+
+// Initialize with example data
+addTurn();
+addTurn();
+
+const blocks = container.querySelectorAll(".turn-block");
+blocks[0].querySelector(".turn-prompt").value = "Tell me about Germany.";
+blocks[1].querySelector(".turn-model-response").value = "Germany is a country in central Europe with a population of about 84 million people.";
+blocks[1].querySelector(".turn-prompt").value = "Give me Germany's key stats as JSON.";
+blocks[1].querySelector(".turn-constraint").value = '{"type":"object","required":["country","population","capital","continent"],"additionalProperties":false,"properties":{"country":{"type":"string"},"population":{"type":"number"},"capital":{"type":"string"},"continent":{"type":"string"}}}';
+</script>
+</body>
+</html>

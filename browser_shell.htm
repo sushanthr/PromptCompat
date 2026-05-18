@@ -159,23 +159,23 @@ async function processJob(ws, job) {
   const constraint = parseConstraint(lastTurn.constraint);
   if (constraint !== null) promptOpts.responseConstraint = constraint;
 
-  let response = "";
+  let chunkCount = 0;
   try {
     const stream = session.promptStreaming(lastTurn.prompt, promptOpts);
     for await (const chunk of stream) {
-      response += chunk;
+      send(ws, { type: "job_chunk", id, chunk });
+      chunkCount++;
     }
   } catch (e) {
     log("Prompt error: " + e.message, "error");
-    send(ws, { type: "job_result", id, response: null, error: e.message });
+    send(ws, { type: "job_error", id, error: e.message });
     session.destroy();
     return;
   }
 
   session.destroy();
-  const preview = response.length > 80 ? response.slice(0, 80) + "…" : response;
-  log(`Job ${id.slice(0,8)} result: ${preview}`, "result");
-  send(ws, { type: "job_result", id, response, error: null });
+  log(`Job ${id.slice(0,8)} complete (${chunkCount} chunks)`, "result");
+  send(ws, { type: "job_done", id });
 }
 
 async function main() {
