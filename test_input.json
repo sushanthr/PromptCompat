@@ -1,0 +1,16 @@
+{
+    "input": {
+        "system_prompt": "You provide structured data about countries.",
+        "turns": [
+            {
+                "prompt": "Tell me about Germany.",
+                "constraint": null,
+                "response": "Germany is a country in central Europe with a population of about 84 million people."
+            },
+            {
+                "prompt": "Give me Germany's key stats as JSON.",
+                "constraint": "{\"type\":\"object\",\"required\":[\"country\",\"population\",\"capital\",\"continent\"],\"additionalProperties\":false,\"properties\":{\"country\":{\"type\":\"string\"},\"population\":{\"type\":\"number\"},\"capital\":{\"type\":\"string\"},\"continent\":{\"type\":\"string\"}}}"
+            }
+        ]
+    }
+}

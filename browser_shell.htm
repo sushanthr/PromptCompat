@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PromptCompat Shell</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: monospace; background: #111; color: #ccc; padding: 16px; font-size: 13px; }
+#status-bar { display: flex; gap: 24px; padding: 8px 12px; background: #1e1e1e; border-radius: 4px; margin-bottom: 12px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 6px; vertical-align: middle; }
+.dot.green  { background: #4c4; }
+.dot.yellow { background: #cc4; animation: pulse 1s infinite; }
+.dot.red    { background: #c44; }
+@keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+#log { height: calc(100vh - 72px); overflow-y: auto; }
+.line { padding: 2px 0; border-bottom: 1px solid #181818; white-space: pre-wrap; word-break: break-all; }
+.line.info   { color: #8af; }
+.line.warn   { color: #fa8; }
+.line.error  { color: #f55; }
+.line.job    { color: #af8; }
+.line.result { color: #fc6; }
+.ts { color: #444; margin-right: 8px; }
+</style>
+</head>
+<body>
+<div id="status-bar">
+  <span><span id="ws-dot" class="dot"></span><span id="ws-lbl">Disconnected</span></span>
+  <span><span id="model-dot" class="dot"></span><span id="model-lbl">Model: checking…</span></span>
+</div>
+<div id="log"></div>
+
+<script>
+const WS_URL = "ws://localhost:8765";
+
+const wsLbl    = document.getElementById("ws-lbl");
+const wsDot    = document.getElementById("ws-dot");
+const modelLbl = document.getElementById("model-lbl");
+const modelDot = document.getElementById("model-dot");
+const logEl    = document.getElementById("log");
+
+function log(text, cls = "info") {
+  const d = document.createElement("div");
+  d.className = "line " + cls;
+  const ts = new Date().toTimeString().slice(0, 8);
+  d.textContent = ts + "  " + text;
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setWs(text, dot)    { wsLbl.textContent = text;    wsDot.className    = "dot " + (dot || ""); }
+function setModel(text, dot) { modelLbl.textContent = text; modelDot.className = "dot " + (dot || ""); }
+
+function send(ws, obj) { ws.send(JSON.stringify(obj)); }
+
+function getLM() {
+  return window.LanguageModel || window.ai?.languageModel;
+}
+
+function parseConstraint(c) {
+  if (!c) return null;
+  try { return JSON.parse(c); } catch {}
+  try { return new RegExp(c); }  catch {}
+  return null;
+}
+
+async function initModel(ws) {
+  const lm = getLM();
+  if (!lm) {
+    setModel("Prompt API not found", "red");
+    log("Prompt API not found — check chrome://flags", "error");
+    send(ws, { type: "model_status", status: "unavailable", error: "Prompt API not found" });
+    return;
+  }
+
+  let avail;
+  try { avail = await lm.availability(); }
+  catch (e) {
+    setModel("Error: " + e.message, "red");
+    log("availability() error: " + e.message, "error");
+    send(ws, { type: "model_status", status: "error", error: e.message });
+    return;
+  }
+
+  log("Model availability: " + avail);
+
+  if (avail === "available") {
+    setModel("Model: ready", "green");
+    send(ws, { type: "model_ready" });
+    return;
+  }
+
+  if (avail === "downloadable" || avail === "downloading") {
+    setModel("Downloading…", "yellow");
+    send(ws, { type: "model_status", status: "downloading", progress: 0 });
+
+    try {
+      await lm.create({
+        monitor(m) {
+          m.addEventListener("downloadprogress", e => {
+            const pct = Math.round(e.loaded * 100 / e.total);
+            setModel("Downloading: " + pct + "%", "yellow");
+            log("Download progress: " + pct + "%");
+            send(ws, { type: "model_status", status: "downloading", progress: pct });
+          });
+        }
+      });
+    } catch {}
+
+    // Poll until available
+    while (true) {
+      try { if (await lm.availability() === "available") break; } catch {}
+      await new Promise(r => setTimeout(r, 500));
+    }
+
+    setModel("Model: ready", "green");
+    log("Model download complete");
+    send(ws, { type: "model_ready" });
+    return;
+  }
+
+  setModel("Model: " + avail, "red");
+  send(ws, { type: "model_status", status: avail });
+}
+
+async function processJob(ws, job) {
+  const { id, system_prompt, turns } = job;
+  if (!turns || turns.length === 0) {
+    send(ws, { type: "job_result", id, response: null, error: "no turns in job" });
+    return;
+  }
+
+  log(`Job ${id.slice(0,8)}: ${turns.length} turn(s)`, "job");
+
+  const lm = getLM();
+  const initialPrompts = [];
+
+  if (system_prompt) {
+    initialPrompts.push({ role: "system", content: system_prompt });
+  }
+
+  // All turns except the last already have responses — add as history
+  for (const t of turns.slice(0, -1)) {
+    initialPrompts.push({ role: "user",      content: t.prompt });
+    initialPrompts.push({ role: "assistant", content: t.response });
+  }
+
+  let session;
+  try {
+    const opts = initialPrompts.length > 0 ? { initialPrompts } : {};
+    session = await lm.create(opts);
+  } catch (e) {
+    log("Session error: " + e.message, "error");
+    send(ws, { type: "job_result", id, response: null, error: e.message });
+    return;
+  }
+
+  const lastTurn = turns[turns.length - 1];
+  const promptOpts = {};
+  const constraint = parseConstraint(lastTurn.constraint);
+  if (constraint !== null) promptOpts.responseConstraint = constraint;
+
+  let response = "";
+  try {
+    const stream = session.promptStreaming(lastTurn.prompt, promptOpts);
+    for await (const chunk of stream) {
+      response += chunk;
+    }
+  } catch (e) {
+    log("Prompt error: " + e.message, "error");
+    send(ws, { type: "job_result", id, response: null, error: e.message });
+    session.destroy();
+    return;
+  }
+
+  session.destroy();
+  const preview = response.length > 80 ? response.slice(0, 80) + "…" : response;
+  log(`Job ${id.slice(0,8)} result: ${preview}`, "result");
+  send(ws, { type: "job_result", id, response, error: null });
+}
+
+async function main() {
+  log("Connecting to ws://localhost:8765…");
+  let ws;
+  try {
+    ws = new WebSocket(WS_URL);
+  } catch (e) {
+    setWs("Error", "red");
+    log("WebSocket error: " + e.message, "error");
+    return;
+  }
+
+  ws.onopen = async () => {
+    setWs("Connected", "green");
+    log("Connected to Python");
+    await initModel(ws);
+  };
+
+  ws.onmessage = async (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "job") {
+      await processJob(ws, msg);
+    }
+  };
+
+  ws.onerror = () => { setWs("Error", "red"); log("WebSocket error", "error"); window.close(); };
+  ws.onclose = () => { setWs("Disconnected", ""); log("Disconnected from Python", "warn"); window.close(); };
+}
+
+window.addEventListener("load", main);
+</script>
+</body>
+</html>

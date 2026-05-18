@@ -1,0 +1,15 @@
+runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04
+
+apt-get update && apt-get install -y wget curl gnupg
+curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/trusted.gpg.d/google.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/trusted.gpg.d/google.gpg] https://dl.google.com/linux/chrome/deb/ stable main" | tee /etc/apt/sources.list.d/google-chrome.list
+apt-get update
+apt-get install -y google-chrome-unstable
+apt-get install -y vulkan-tools
+apt-get install -y   libvulkan1   vulkan-tools   libxext6   libegl1
+export VK_ICD_FILENAMES=/etc/vulkan/icd.d/nvidia_icd.json
+export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/usr/local/nvidia/lib:/usr/local/nvidia/lib64:$LD_LIBRARY_PATH
+ldconfig
+ldconfig -p | grep libGLX_nvidia
+vulkaninfo | grep -E "deviceName|deviceType"
+google-chrome-unstable --no-sandbox --headless=new --use-angle=vulkan --disable-vulkan-surface --enable-unsafe-webgpu --remote-debugging-port=9222 --user-data-dir="/workspace/chrome-profile" --enable-features="OptimizationGuideOnDeviceModel:on_device_model_free_space_mb_required_to_install/1024,Vulkan,OnDeviceModelAllowGpuForTesting"

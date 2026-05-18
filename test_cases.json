@@ -1,0 +1,82 @@
+[
+    {
+        "input": {
+            "system_prompt": "You are a helpful assistant.",
+            "turns": [
+                {
+                    "prompt": "What is the capital of Japan?",
+                    "constraint": null
+                }
+            ]
+        }
+    },
+    {
+        "input": {
+            "system_prompt": "You answer questions with yes or no only.",
+            "turns": [
+                {
+                    "prompt": "Is the Earth older than the Sun?",
+                    "constraint": null,
+                    "response": "no"
+                },
+                {
+                    "prompt": "Is water a compound?",
+                    "constraint": "^(yes|no)$"
+                }
+            ]
+        }
+    },
+    {
+        "input": {
+            "system_prompt": "You are a math tutor.",
+            "turns": [
+                {
+                    "prompt": "What is 12 multiplied by 12?",
+                    "constraint": null,
+                    "response": "144"
+                },
+                {
+                    "prompt": "How many digits does that answer have?",
+                    "constraint": "^\\d+$"
+                }
+            ]
+        }
+    },
+    {
+        "input": {
+            "system_prompt": "You provide structured data about countries.",
+            "turns": [
+                {
+                    "prompt": "Tell me about Germany.",
+                    "constraint": null,
+                    "response": "Germany is a country in central Europe with a population of about 84 million people."
+                },
+                {
+                    "prompt": "Give me Germany's key stats as JSON.",
+                    "constraint": "{\"type\":\"object\",\"required\":[\"country\",\"population\",\"capital\",\"continent\"],\"additionalProperties\":false,\"properties\":{\"country\":{\"type\":\"string\"},\"population\":{\"type\":\"number\"},\"capital\":{\"type\":\"string\"},\"continent\":{\"type\":\"string\"}}}"
+                }
+            ]
+        }
+    },
+    {
+        "input": {
+            "system_prompt": "You are a film critic.",
+            "turns": [
+                {
+                    "prompt": "What genre is Inception?",
+                    "constraint": null,
+                    "response": "Inception is a science fiction thriller."
+                },
+                {
+                    "prompt": "Name one other film by the same director.",
+                    "constraint": null,
+                    "response": "The Dark Knight."
+                },
+                {
+                    "prompt": "Would you recommend Inception to someone who liked The Matrix?",
+                    "constraint": null
+                }
+            ]
+        }
+    }
+]
